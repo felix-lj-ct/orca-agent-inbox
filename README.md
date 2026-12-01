@@ -1,5 +1,7 @@
 # Agent Inbox
 
+English | [简体中文](README.zh-CN.md)
+
 ![Agent Inbox: what waits on you, the messages and the wired points, in Orca's right sidebar](images/cover.png)
 
 An [Orca](https://onorca.dev) plugin: one sidebar panel for what your agents and scripts need from you.
