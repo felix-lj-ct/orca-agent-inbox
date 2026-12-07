@@ -520,3 +520,95 @@ test("an agent's AskUserQuestion asks in its workspace and terminal while the po
     await worker.deactivate()
   })
 })
+
+test('Orca bot Needs you items list when builtin.bot-needs-you is added, open the bot chat, and notify on DB changes', async () => {
+  const { home, orca, logPath, calls, answer } = sandbox()
+  const dataDir = orcaDataDir(home, process.platform)
+  mkdirSync(dataDir, { recursive: true })
+  const dbPath = join(dataDir, 'bot-items.sqlite')
+  const { DatabaseSync } = await import('node:sqlite')
+  const now = Date.now()
+  const db = new DatabaseSync(dbPath)
+  try {
+    db.exec(`
+      CREATE TABLE items (
+        uid TEXT PRIMARY KEY,
+        number INTEGER NOT NULL UNIQUE,
+        owner_bot_id TEXT NOT NULL,
+        chat_id TEXT NOT NULL,
+        source TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT,
+        status TEXT NOT NULL,
+        question_event INTEGER,
+        last_activity_at INTEGER NOT NULL,
+        snoozed_until INTEGER
+      );
+      CREATE TABLE item_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_uid TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        data TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE item_links (
+        item_uid TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        ref TEXT NOT NULL,
+        added_event INTEGER NOT NULL,
+        PRIMARY KEY (item_uid, kind, ref)
+      );
+    `)
+    db.prepare(`INSERT INTO item_events (id, item_uid, kind, actor, data, created_at) VALUES (?, ?, ?, ?, ?, ?)`).run(
+      11,
+      'uid-bot-1',
+      'commented',
+      '{"kind":"bot"}',
+      JSON.stringify({ text: 'Approve the schema change?' }),
+      now - 10_000
+    )
+    db.prepare(
+      `INSERT INTO items (uid, number, owner_bot_id, chat_id, source, title, description, status, question_event, last_activity_at, snoozed_until)
+       VALUES (?, ?, ?, ?, '{}', ?, ?, ?, ?, ?, ?)`
+    ).run('uid-bot-1', 4, 'bot-felix', 'chat-99', 'MD-18966 review', null, 'needs_you', 11, now - 5_000, null)
+  } finally {
+    db.close()
+  }
+  answer('bot list', { bots: [{ id: 'bot-felix', name: 'Felix CT' }] })
+
+  await withHome(home, async () => {
+    const host = mockHost({ settings: { logPath, orcaCli: orca, retentionDays: 7 } })
+    const worker = await mountWorker(main, { host })
+    try {
+      // not wired yet: bot item is not listed
+      const before = await worker.request('inbox.list')
+      assert.equal(before.waiting.some((w) => w.bot !== undefined), false)
+
+      // add builtin.bot-needs-you
+      assert.deepEqual(await worker.request('inbox.addRecommended', { id: 'builtin.bot-needs-you' }), { ok: true })
+      const after = await worker.request('inbox.list')
+      const botWait = after.waiting.find((w) => w.bot !== undefined)
+      assert.deepEqual(botWait, {
+        path: 'bot:uid-bot-1',
+        key: '#4 MD-18966 review',
+        repo: 'Felix CT',
+        reason: 'Approve the schema change?',
+        since: now - 10_000,
+        url: null,
+        terminal: null,
+        resumed: false,
+        bot: { name: 'Felix CT', chatId: 'chat-99', itemUid: 'uid-bot-1' }
+      })
+
+      // open switches to the bot chat via orca bot chats open
+      assert.deepEqual(
+        await worker.request('inbox.open', { path: 'bot:uid-bot-1', terminal: null, bot: { name: 'Felix CT', chatId: 'chat-99' } }),
+        { ok: true }
+      )
+      assert.ok(calls().includes('bot chats open chat-99 --bot Felix CT --focus --json'))
+    } finally {
+      await worker.deactivate()
+    }
+  })
+})

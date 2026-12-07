@@ -30,7 +30,7 @@ import {
 import { strings } from './i18n'
 import { type ActionResult, type Inbox, type InboxMessage, MESSAGE_PAGE, REPO, type WaitingItem, type WiredPoint } from './protocol'
 import { preview } from './preview'
-import { DISCUSSIONS_URL, RECOMMENDED, recommended } from './recommended'
+import { BOT_NEEDS_YOU, DISCUSSIONS_URL, RECOMMENDED, recommended } from './recommended'
 
 const REFRESH_MS = 60_000
 /** The longest a request may wait: the worker reads the board, then gives the agent up to a minute to start. */
@@ -52,6 +52,8 @@ const pointsOpen = atom('pointsOpen', false, { persist: 'plugin' })
 const recommendedOpen = atom('recommendedOpen', true, { persist: 'plugin' })
 /** The footer's Star worked once; it then only says thanks. */
 const starred = atom('starred', false, { persist: 'plugin' })
+/** One-time notice announcing Orca bot Needs you support; stays hidden once dismissed or enabled. */
+const botNoticeDismissed = atom('botNoticeDismissed', false, { persist: 'plugin' })
 /** busy while gh stars; failed: gh is missing or signed out, so the footer links to the page for this run. */
 const starring = atom<'idle' | 'busy' | 'failed'>('idle')
 /** The messages (by id) and asks (by path) shown whole after Show more. */
@@ -102,7 +104,13 @@ async function act(request: Promise<ActionResult>, then?: () => Promise<void>): 
   return ok
 }
 
-const goTo = (w: WaitingItem) => act(plugin.request('inbox.open', { path: w.path, terminal: w.terminal }))
+const goTo = (w: WaitingItem) =>
+  act(
+    plugin.request(
+      'inbox.open',
+      w.bot ? { path: w.path, terminal: w.terminal, bot: { name: w.bot.name, chatId: w.bot.chatId } } : { path: w.path, terminal: w.terminal }
+    )
+  )
 const resolve = (w: WaitingItem) => act(plugin.request('inbox.resolve', { path: w.path, key: w.key }), refresh)
 const markRead = (messages: InboxMessage[]) => act(plugin.request('inbox.read', { ids: messages.map((m) => m.id) }), refresh)
 /** Every unread message up to the newest shown, those behind Show more too, inside the Messages search. */
@@ -221,12 +229,21 @@ function waitingItem(w: WaitingItem) {
       </Row>
       {w.reason !== null ? body(w.reason, `ask:${w.path}`) : <Text size="sm">{s.noReason}</Text>}
       <Row gap="xs" align="center" wrap>
-        <Button size="sm" variant="solid" tone="accent" icon="terminal" tooltip={s.goToTip} onPress={() => goTo(w)}>
-          {s.goTo}
+        <Button
+          size="sm"
+          variant="solid"
+          tone="accent"
+          icon={w.bot ? 'bot' : 'terminal'}
+          tooltip={w.bot ? s.goToBotTip : s.goToTip}
+          onPress={() => goTo(w)}
+        >
+          {w.bot ? s.goToBot : s.goTo}
         </Button>
-        <Button size="sm" variant="outline" icon="check" tooltip={w.resumed ? s.resolveResumedTip : s.resolveTip} onPress={() => resolve(w)}>
-          {s.resolve}
-        </Button>
+        {!w.bot && (
+          <Button size="sm" variant="outline" icon="check" tooltip={w.resumed ? s.resolveResumedTip : s.resolveTip} onPress={() => resolve(w)}>
+            {s.resolve}
+          </Button>
+        )}
         {w.url !== null && <Link onPress={() => openLink(w.url as string)}>{s.openLink}</Link>}
       </Row>
     </Box>
@@ -602,8 +619,36 @@ function footer() {
   )
 }
 
+/** One-time release notice for Orca bot Needs you support; hides permanently once dismissed or enabled. */
+function botNoticeCard() {
+  const s = t()
+  const botPoint = recommended(BOT_NEEDS_YOU)
+  const enable = async () => {
+    set(botNoticeDismissed, true)
+    if (botPoint) await addRecommended(botPoint)
+  }
+  return (
+    <Card title={s.botNoticeTitle}>
+      <Stack gap="sm">
+        <Text size="sm">{s.botNoticeBody}</Text>
+        <Row gap="xs" align="center" wrap>
+          {botPoint && (
+            <Button size="sm" variant="solid" tone="accent" icon="bot" onPress={enable}>
+              {s.botNoticeEnable}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" icon="close" onPress={() => set(botNoticeDismissed, true)}>
+            {s.botNoticeDismiss}
+          </Button>
+        </Row>
+      </Stack>
+    </Card>
+  )
+}
+
 function inboxView(data: Inbox, error: string | null) {
   const s = t()
+  const showBotNotice = !read(botNoticeDismissed) && !data.points.some((p) => p.id === BOT_NEEDS_YOU)
   return (
     <Stack gap="md">
       {error !== null && <Callout tone="danger">{error}</Callout>}
@@ -612,13 +657,21 @@ function inboxView(data: Inbox, error: string | null) {
           {data.error}
         </Callout>
       )}
+      {showBotNotice && botNoticeCard()}
       <Collapsible title={s.waiting(data.waiting.length + (data.setupPending ? 1 : 0))} defaultOpen>
         {data.waiting.length === 0 && !data.setupPending ? (
           <EmptyState icon="check" title={s.noneWaiting} />
         ) : (
           <Stack gap="sm">
             {data.setupPending && setupCard()}
-            {byProject(data.waiting).map(projectGroup)}
+            {data.waiting.length > 0 && (
+              <Row gap="none" align="start">
+                <Box width={16} shrink={false} />
+                <Box grow minWidth={0} gap="sm">
+                  {byProject(data.waiting).map(projectGroup)}
+                </Box>
+              </Row>
+            )}
           </Stack>
         )}
       </Collapsible>

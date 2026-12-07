@@ -30,6 +30,19 @@ that `agent-inbox hook` gives your agents then says that such questions reach th
 - If you wired AskUserQuestion yourself, with a `PreToolUse` hook that runs `agent-inbox ask` or a script that
   does, remove that hook and its record once you add this point, or each question is sent twice.
 
+### Orca bot Needs you items: `builtin.bot-needs-you`
+
+| | |
+| --- | --- |
+| Shows under | Waiting on you |
+| Key | `#<number> <title>` of the bot item |
+| Sends when | An Orca bot item is in `Needs you` (and not snoozed); it goes once you answer, snooze, or close it in Orca |
+
+The plugin reads Orca's local `bot-items.sqlite` read-only and watches it for changes. Clicking **Go to bot chat**
+opens and focuses the bot chat that owns the item (`orca bot chats open <chat-id> --bot <name> --focus`). Answer or
+close the item in Orca's native Bot UI so Orca wakes the bot properly. Discussed in
+[#11](https://github.com/felix-lj-ct/orca-agent-inbox/discussions/11).
+
 ## Collected
 
 Points picked from the discussions: wire them by hand as they say, until a release wires one in the panel.

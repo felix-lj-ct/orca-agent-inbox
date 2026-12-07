@@ -10,7 +10,7 @@ const preload = (dir: string) => `const { appendFileSync, existsSync, readFileSy
 const { basename, join } = require('node:path')
 const dir = ${JSON.stringify(dir)}
 const first = process.argv[1]
-if (first && ['worktree', 'terminal', 'agent'].includes(basename(first)) && !existsSync(first)) {
+if (first && ['worktree', 'terminal', 'agent', 'bot'].includes(basename(first)) && !existsSync(first)) {
   // as orca does on Windows: it finds the running Orca through APPDATA
   if (process.platform === 'win32' && !process.env.APPDATA && !process.env.ORCA_USER_DATA_PATH) {
     writeSync(2, 'APPDATA is not set, so the Orca runtime metadata path cannot be resolved.\\n')

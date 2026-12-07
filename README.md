@@ -115,6 +115,9 @@ file of your workflow changes.
   answer or dismiss it. The key is the ticket id in the branch or the folder name, else the folder name. Orca
   does not hook agents on SSH hosts or in WSL yet. If you wired AskUserQuestion yourself with a hook, remove that
   hook once you add this point, or each question is sent twice.
+- **Orca bot Needs you items** (`builtin.bot-needs-you`): when an Orca bot item is in `Needs you` (and not
+  snoozed), it appears under **Waiting on you** grouped by bot with the bot's question, and **Go to bot chat**
+  opens and focuses that bot's chat. Answer, snooze or close it in Orca and it disappears on its own.
 
 People share the points they wire in Discussions, under [Recommended points](https://github.com/felix-lj-ct/orca-agent-inbox/discussions/categories/recommended-points),
 where the panel's link goes; each release picks some of them for [`RECOMMENDED.md`](RECOMMENDED.md) and for the

@@ -14,6 +14,11 @@ export const DISCUSSIONS_URL = `https://github.com/${REPO}/discussions/categorie
  */
 export const ASK_QUESTION = 'builtin.ask-question'
 
+/**
+ * Orca bot "Needs you" items wait under Waiting on you until answered or snoozed in Orca.
+ */
+export const BOT_NEEDS_YOU = 'builtin.bot-needs-you'
+
 /** Each one as `point add` records it, in English; the panel names it in its own language (src/i18n.ts). */
 export const RECOMMENDED: WiredPoint[] = [
   {
@@ -21,6 +26,13 @@ export const RECOMMENDED: WiredPoint[] = [
     kind: 'ask',
     key: '<ticket or folder>',
     when: 'An agent asks you with AskUserQuestion; it goes once you answer',
+    wiredIn: 'the Agent Inbox plugin'
+  },
+  {
+    id: BOT_NEEDS_YOU,
+    kind: 'ask',
+    key: '#<item> <title>',
+    when: 'An Orca bot item is in Needs you; it goes once handled in Orca',
     wiredIn: 'the Agent Inbox plugin'
   }
 ]

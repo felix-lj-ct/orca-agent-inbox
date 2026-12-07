@@ -646,7 +646,7 @@ test('a recommended point is added with one press and then shows under Wired poi
   const view = await mount(panel, { host })
   try {
     // after Wired points, open, with the link to the discussions where people share theirs
-    assert.ok(view.find({ type: 'Collapsible', label: 'Recommended points (1)' }))
+    assert.ok(view.find({ type: 'Collapsible', label: 'Recommended points (2)' }))
     assert.ok(view.find({ type: 'Text', text: 'Picked from what people wire' }))
     assert.ok(view.find({ text: /^See the points others wire, and share yours: / }))
     assert.equal(
@@ -654,12 +654,12 @@ test('a recommended point is added with one press and then shows under Wired poi
       'https://github.com/felix-lj-ct/orca-agent-inbox/discussions/categories/recommended-points'
     )
     assert.ok(view.find({ text: 'Agent questions wait on you' }))
+    assert.ok(view.find({ text: 'Orca bot Needs you items' }))
     assert.equal(view.find({ text: 'Remove' }), null)
 
     await view.press({ text: 'Add this point' })
     assert.deepEqual(requests, [['add', { id: 'builtin.ask-question' }]])
-    assert.ok(view.find({ type: 'Collapsible', label: 'Recommended points (0)' }))
-    assert.ok(view.find({ text: 'You have added every recommended point.' }))
+    assert.ok(view.find({ type: 'Collapsible', label: 'Recommended points (1)' }))
     // Wired points opened on the record, in the panel's words
     assert.equal(view.persisted.plugin.pointsOpen, true)
     assert.ok(view.find({ text: 'An agent asks you with AskUserQuestion; it goes once you answer' }))
@@ -670,7 +670,7 @@ test('a recommended point is added with one press and then shows under Wired poi
     assert.equal(view.find({ text: 'Edit' }), null)
     await view.press({ text: 'Remove' })
     assert.deepEqual(requests.slice(1), [['remove', { id: 'builtin.ask-question' }]])
-    assert.ok(view.find({ type: 'Collapsible', label: 'Recommended points (1)' }))
+    assert.ok(view.find({ type: 'Collapsible', label: 'Recommended points (2)' }))
     assert.deepEqual(view.errors, [])
     assert.deepEqual(view.refusals, [])
   } finally {
@@ -697,11 +697,97 @@ test('the settings hide Recommended points, while an added one stays under Wired
 
   const shown = await mount(panel, { host: mockHost({ requests: { 'inbox.list': () => inbox('zh-CN', false) } }) })
   try {
-    assert.ok(shown.find({ type: 'Collapsible', label: '推荐接入点（1）' }))
+    assert.ok(shown.find({ type: 'Collapsible', label: '推荐接入点（2）' }))
     assert.ok(shown.find({ text: 'agent 提问时等你处理' }))
+    assert.ok(shown.find({ text: 'Orca Bot 的 Needs you 待办' }))
     assert.ok(shown.find({ type: 'Button', text: '接入' }))
     assert.ok(shown.find({ type: 'Link', text: 'GitHub 讨论区' }))
   } finally {
     await shown.unmount()
+  }
+})
+
+test('bot Needs you items show Go to bot chat without Mark handled, and open the bot chat', async () => {
+  const opened: unknown[] = []
+  const botItem = {
+    path: 'bot:uid-42',
+    key: '#4 MD-18966 decision',
+    repo: 'Felix CT',
+    reason: 'Pick A or B?',
+    since: Date.now() - 60_000,
+    url: 'https://wonder.atlassian.net/browse/MD-18966',
+    terminal: null,
+    resumed: false,
+    bot: { name: 'Felix CT', chatId: 'chat-42', itemUid: 'uid-42' }
+  }
+  const host = mockHost({
+    requests: {
+      'inbox.list': () => ({ ...inbox('en', false), waiting: [botItem] }),
+      'inbox.open': (input) => {
+        opened.push(input)
+        return { ok: true }
+      }
+    }
+  })
+  const view = await mount(panel, { host })
+  try {
+    assert.ok(view.find({ type: 'Collapsible', label: 'Waiting on you (1)' }))
+    assert.ok(view.find({ type: 'Collapsible', label: 'Felix CT (1)' }))
+    assert.ok(view.find({ text: '#4 MD-18966 decision' }))
+    assert.ok(view.find({ text: 'Pick A or B?' }))
+    assert.equal(view.find({ type: 'Button', text: 'Mark handled' }), null)
+    await view.press({ type: 'Button', text: 'Go to bot chat' })
+    assert.deepEqual(opened, [{ path: 'bot:uid-42', terminal: null, bot: { name: 'Felix CT', chatId: 'chat-42' } }])
+    assert.deepEqual(view.errors, [])
+    assert.deepEqual(view.refusals, [])
+  } finally {
+    await view.unmount()
+  }
+})
+
+test('bot Needs you one-time notice hides permanently once dismissed, or enables the recommended point', async () => {
+  const added: unknown[] = []
+  let points: Inbox['points'] = []
+  const host = mockHost({
+    requests: {
+      'inbox.list': () => ({ ...inbox('en', false), points }),
+      'inbox.addRecommended': (input) => {
+        added.push(input)
+        points = [{ id: 'builtin.bot-needs-you', kind: 'ask', key: '#<item> <title>', when: 'An Orca bot item is in Needs you; it goes once handled in Orca', wiredIn: 'the Agent Inbox plugin' }]
+        return { ok: true }
+      }
+    }
+  })
+
+  // Dismiss persists and prevents the notice from appearing again
+  const first = await mount(panel, { host })
+  try {
+    assert.ok(first.find({ type: 'Card', label: 'Orca bot Needs you is now supported' }))
+    await first.press({ type: 'Button', text: 'Dismiss' })
+    assert.equal(first.find({ type: 'Card', label: 'Orca bot Needs you is now supported' }), null)
+    assert.equal(first.persisted.plugin.botNoticeDismissed, true)
+    assert.deepEqual(first.errors, [])
+  } finally {
+    await first.unmount()
+  }
+
+  const reopened = await mount(panel, { host, persisted: { plugin: { botNoticeDismissed: true } } })
+  try {
+    assert.equal(reopened.find({ type: 'Card', label: 'Orca bot Needs you is now supported' }), null)
+  } finally {
+    await reopened.unmount()
+  }
+
+  // Enable now wires builtin.bot-needs-you and dismisses the notice
+  const fresh = await mount(panel, { host })
+  try {
+    assert.ok(fresh.find({ type: 'Card', label: 'Orca bot Needs you is now supported' }))
+    await fresh.press({ type: 'Button', text: 'Enable now' })
+    assert.deepEqual(added, [{ id: 'builtin.bot-needs-you' }])
+    assert.equal(fresh.find({ type: 'Card', label: 'Orca bot Needs you is now supported' }), null)
+    assert.equal(fresh.persisted.plugin.botNoticeDismissed, true)
+    assert.deepEqual(fresh.errors, [])
+  } finally {
+    await fresh.unmount()
   }
 })

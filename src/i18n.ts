@@ -1,7 +1,7 @@
 // The panel's strings. "auto" follows Orca's interface language (env.locale).
 import type { Language } from './config'
 import type { WiredPoint } from './protocol'
-import { ASK_QUESTION } from './recommended'
+import { ASK_QUESTION, BOT_NEEDS_YOU } from './recommended'
 
 /** What a recommended point (src/recommended.ts) is called and does, and its record as the panel shows it. */
 export interface RecommendedText {
@@ -19,6 +19,8 @@ const en = {
   noProject: 'No project',
   goTo: 'Go to agent',
   goToTip: 'Switch to the terminal of the agent that asked',
+  goToBot: 'Go to bot chat',
+  goToBotTip: 'Open and focus the Orca bot chat for this item',
   resolve: 'Mark handled',
   resolveTip: 'Move the workspace back and clear its comment',
   resolveResumedTip: 'Take it off this list; the agent already went on',
@@ -75,6 +77,14 @@ const en = {
       when: 'An agent asks you with AskUserQuestion; it goes once you answer',
       key: '<ticket or folder>',
       wiredIn: 'the Agent Inbox plugin'
+    },
+    [BOT_NEEDS_YOU]: {
+      title: 'Orca bot Needs you items',
+      description:
+        'When an Orca bot item is in Needs you, it shows under Waiting on you with the bot’s question and opens that bot chat in one click. Answer or close it in Orca and it goes on its own.',
+      when: 'An Orca bot item is in Needs you; it goes once handled in Orca',
+      key: '#<item> <title>',
+      wiredIn: 'the Agent Inbox plugin'
     }
   } as Record<string, RecommendedText>,
   addRecommended: 'Add this point',
@@ -106,7 +116,12 @@ const en = {
   starTip: 'Star felix-lj-ct/orca-agent-inbox with your GitHub account, through your gh CLI',
   starred: 'Starred on GitHub. Thank you!',
   starNeedsGh: 'Starring from here needs the gh CLI, signed in (gh auth login). Or',
-  starOnPage: 'star it on the page'
+  starOnPage: 'star it on the page',
+  botNoticeTitle: 'Orca bot Needs you is now supported',
+  botNoticeBody:
+    'Bot items waiting in Needs you can now appear under Waiting on you, grouped by bot, with one-click jump to the bot chat. You can also manage this later under Recommended points.',
+  botNoticeEnable: 'Enable now',
+  botNoticeDismiss: 'Dismiss'
 }
 
 type Strings = typeof en
@@ -118,6 +133,8 @@ const zhCN: Strings = {
   noProject: '无项目',
   goTo: '去处理',
   goToTip: '切到提出这件事的 agent 终端',
+  goToBot: '打开 Bot 对话',
+  goToBotTip: '打开并聚焦这个待办所属的 Orca Bot 对话标签页',
   resolve: '标记已处理',
   resolveTip: '把工作区移回去并清掉备注',
   resolveResumedTip: '从列表里移除；agent 已经继续了',
@@ -168,6 +185,14 @@ const zhCN: Strings = {
       when: 'agent 用 AskUserQuestion 向你提问；回答后自动移走',
       key: '<ticket 或目录名>',
       wiredIn: 'Agent Inbox 插件'
+    },
+    [BOT_NEEDS_YOU]: {
+      title: 'Orca Bot 的 Needs you 待办',
+      description:
+        'Orca Bot 产生 Needs you 待办时，带着提问内容出现在「等你处理」，可一键打开对应 Bot 对话；在 Orca 里回复、延后或关闭后自动移走。',
+      when: 'Orca Bot 有 Needs you 待办；在 Orca 处理后自动移走',
+      key: '#<编号> <标题>',
+      wiredIn: 'Agent Inbox 插件'
     }
   },
   addRecommended: '接入',
@@ -196,7 +221,12 @@ const zhCN: Strings = {
   starTip: '用你的 GitHub 账号，通过本机的 gh 命令给 felix-lj-ct/orca-agent-inbox 点 Star',
   starred: '已在 GitHub 点 Star，谢谢支持！',
   starNeedsGh: '在这里直接点 Star 需要已登录的 gh 命令（gh auth login）；也可以',
-  starOnPage: '去页面点 Star'
+  starOnPage: '去页面点 Star',
+  botNoticeTitle: '现已支持 Orca Bot 的 Needs you',
+  botNoticeBody:
+    'Orca Bot 的 Needs you 待办现在可以自动收进「等你处理」并按 Bot 分组展示，一键直达对应 Bot 对话。之后也可在下方「推荐接入点」里随时开关。',
+  botNoticeEnable: '立即接入',
+  botNoticeDismiss: '不再提示'
 }
 
 export function strings(language: Language, orcaLocale: string): Strings {

@@ -7,7 +7,14 @@ export const REPO = 'felix-lj-ct/orca-agent-inbox'
 /** Messages each tab of the panel shows at first, and how many more each Show more adds. */
 export const MESSAGE_PAGE = 20
 
-/** A workspace in the waiting column: `agent-inbox ask` (or the person) put it there. */
+/** An Orca bot item waiting under Needs you: opens the bot's chat instead of a workspace terminal. */
+export interface BotTarget {
+  name: string
+  chatId: string
+  itemUid: string
+}
+
+/** A workspace in the waiting column: `agent-inbox ask` (or the person) put it there, or an Orca bot Needs you item. */
 export interface WaitingItem {
   path: string
   /** The key the ask named, else the workspace name. */
@@ -22,6 +29,8 @@ export interface WaitingItem {
   terminal: string | null
   /** Kept until marked handled though the agent resolved it: it got its answer and went on. */
   resumed: boolean
+  /** Present when this item comes from Orca bot Needs you rather than a workspace ask. */
+  bot?: BotTarget
 }
 
 /** An `agent-inbox notify` line: something happened, nothing waits. */
@@ -95,8 +104,8 @@ declare module 'orca' {
      * contains it, in any case; absent or empty is every message. Ignored while the settings hide the search.
      */
     'inbox.list': { input: { unread: number; read: number; point?: string }; output: Inbox }
-    /** Switches Orca to the terminal of the agent that asked. */
-    'inbox.open': { input: { path: string; terminal: string | null }; output: ActionResult }
+    /** Switches Orca to the terminal of the agent that asked, or opens the bot chat for a bot Needs you item. */
+    'inbox.open': { input: { path: string; terminal: string | null; bot?: { name: string; chatId: string } }; output: ActionResult }
     /** `agent-inbox resolve`: back to the resolved column, comment cleared; a kept ask is handled. */
     'inbox.resolve': { input: { path: string; key: string }; output: ActionResult }
     /** Marks messages read; they move to the read history until the retention window drops them. */

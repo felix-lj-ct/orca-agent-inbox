@@ -14,13 +14,14 @@ import { homedir } from 'node:os'
 import { basename, delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { waitingItems } from './board'
+import { BOT_ITEMS_WATCH_FILES, botItemsDbPath, botNeedsCliSql, botWaitingItems, parseBotNeedsJson, queryBotNeedsSqlite } from './bots'
 import { configDir, type InboxConfig, readConfig, RESUME_STATUS, WAITING_STATUS } from './config'
 import { activeProfileDir, activeWorkspace, defaultAgent, orcaDataDir, sqliteValue } from './launch'
 import { askComment, autoRead, currentId, type Entry, heldAsks, type Hold, messageId, openAsks, pathKey, recentMessages, textId } from './log'
 import { pointsPath } from './points'
-import { type ActionResult, type Inbox, type InboxMessage, MESSAGE_PAGE, REPO, type Setup } from './protocol'
+import { type ActionResult, type Inbox, type InboxMessage, MESSAGE_PAGE, REPO, type Setup, type WaitingItem, type WiredPoint } from './protocol'
 import { questionKey, questionReason } from './question'
-import { ASK_QUESTION, recommended } from './recommended'
+import { ASK_QUESTION, BOT_NEEDS_YOU, recommended } from './recommended'
 import { cliPath, install, prune, readEntries, readPoints } from './store'
 import { distroNames, linkArgs, WSL_EXE, wslDistros } from './wsl'
 
@@ -156,6 +157,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   let setupError: string | null = null
   let watcher: FSWatcher | null = null
   let logTimer: ReturnType<typeof setTimeout> | undefined
+  let botWatcher: FSWatcher | null = null
+  let botTimer: ReturnType<typeof setTimeout> | undefined
 
   const panelsChanged = () => orca.panels.post('inbox.changed', { at: Date.now() })
 
@@ -176,6 +179,51 @@ export default function activate(orca: OrcaWorkerApi): void {
     } catch (e) {
       orca.log(`cannot watch ${config.logPath}: ${errorText(e)}`)
     }
+  }
+
+  /** Watches Orca's bot-items.sqlite (and its WAL/SHM files) so bot Needs you changes refresh open panels. */
+  function watchBotItems(): void {
+    botWatcher?.close()
+    botWatcher = null
+    const dataDir = orcaDataDir(home, process.platform, process.env)
+    if (!existsSync(dataDir)) return
+    try {
+      botWatcher = watch(dataDir, (_event, changed) => {
+        if (changed === null || !BOT_ITEMS_WATCH_FILES.has(String(changed))) return
+        if (!readPoints(config.logPath).some((p) => p.id === BOT_NEEDS_YOU)) return
+        clearTimeout(botTimer)
+        botTimer = setTimeout(panelsChanged, 500)
+      })
+      botWatcher.unref()
+    } catch (e) {
+      orca.log(`cannot watch ${botItemsDbPath(dataDir)}: ${errorText(e)}`)
+    }
+  }
+
+  /** Reads Orca bot Needs you items when the builtin.bot-needs-you point is wired; degrades to [] on any error. */
+  async function botNeedsWaiting(now: number, points: WiredPoint[]): Promise<WaitingItem[]> {
+    if (!points.some((p) => p.id === BOT_NEEDS_YOU)) return []
+    const dbPath = botItemsDbPath(orcaDataDir(home, process.platform, process.env))
+    if (!existsSync(dbPath)) return []
+    let rows = await queryBotNeedsSqlite(dbPath, now)
+    if (rows === null) {
+      try {
+        rows = parseBotNeedsJson(await run('sqlite3', ['-readonly', '-json', dbPath, botNeedsCliSql(now)]))
+      } catch {
+        return []
+      }
+    }
+    if (rows.length === 0) return []
+    const botNames = new Map<string, string>()
+    try {
+      const listed = await orcaJson(config, 'bot', 'list')
+      for (const b of listed?.bots ?? []) {
+        if (typeof b?.id === 'string' && typeof b?.name === 'string' && b.name.trim()) botNames.set(b.id, b.name.trim())
+      }
+    } catch (e) {
+      orca.log(`orca bot list: ${errorText(e)}`)
+    }
+    return botWaitingItems(rows, botNames, { clip, maxKey: MAX_KEY, maxText: MAX_TEXT, maxUrl: MAX_URL })
   }
 
   /** The asks kept until handled; null while the setting is off. */
@@ -291,6 +339,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     await pruneNow()
     watchLog()
+    watchBotItems()
   }
 
   const ready = load()
@@ -323,11 +372,12 @@ export default function activate(orca: OrcaWorkerApi): void {
       })
     const unread = messages.filter((m) => !m.read)
     const history = messages.filter((m) => m.read)
+    const points = readPoints(config.logPath)
     const base = {
       messages: fitting([...unread.slice(0, pageSize(limits.unread)), ...history.slice(0, pageSize(limits.read))], MESSAGE_BYTES),
       unreadCount: unread.length,
       readCount: history.length,
-      points: readPoints(config.logPath),
+      points,
       retentionDays: config.retentionDays,
       keepMessagesUntilRead: config.keepMessagesUntilRead,
       showRecommendations: config.showRecommendations,
@@ -336,25 +386,40 @@ export default function activate(orca: OrcaWorkerApi): void {
       setup,
       setupPending: await setupPending()
     }
+    const botWaitingPromise = botNeedsWaiting(now, points)
     try {
-      const [ps, terms] = await Promise.all([
+      const [ps, terms, botWaiting] = await Promise.all([
         orcaJson(config, 'worktree', 'ps', '--limit', '1000'),
-        orcaJson(config, 'terminal', 'list', '--limit', '1000')
+        orcaJson(config, 'terminal', 'list', '--limit', '1000'),
+        botWaitingPromise
       ])
       const kept = await hold()
       const held = kept === null ? undefined : heldAsks(entries, kept)
       const open = openAsks(entries)
       const expired = await liveExpired(ps.worktrees ?? [], open)
-      const waiting = waitingItems(ps.worktrees ?? [], terms.terminals ?? [], open, WAITING_STATUS, held, expired)
+      const boardWaiting = waitingItems(ps.worktrees ?? [], terms.terminals ?? [], open, WAITING_STATUS, held, expired)
+      const waiting = [...boardWaiting, ...botWaiting].sort((a, b) => (b.since ?? 0) - (a.since ?? 0))
       if (WINDOWS) void linkWsl(ps.worktrees ?? [])
       return { ...base, waiting, error: setupError }
     } catch (e) {
-      return { ...base, waiting: [], error: [setupError, `orca: ${errorText(e)}`].filter(Boolean).join('\n') }
+      const botWaiting = await botWaitingPromise.catch(() => [])
+      return { ...base, waiting: botWaiting, error: [setupError, `orca: ${errorText(e)}`].filter(Boolean).join('\n') }
     }
   }
 
-  async function open(input: { path: string; terminal: string | null }): Promise<ActionResult> {
+  async function open(input: { path: string; terminal: string | null; bot?: { name: string; chatId: string } }): Promise<ActionResult> {
     await ready
+    if (input.bot?.chatId) {
+      try {
+        const args = ['bot', 'chats', 'open', input.bot.chatId]
+        if (input.bot.name) args.push('--bot', input.bot.name)
+        args.push('--focus')
+        await orcaJson(config, ...args)
+        return { ok: true }
+      } catch (e) {
+        return { ok: false, error: errorText(e) }
+      }
+    }
     if (!input.terminal) return { ok: false, error: 'no-terminal' }
     try {
       await orcaJson(config, 'terminal', 'switch', '--terminal', input.terminal)
@@ -523,7 +588,9 @@ export default function activate(orca: OrcaWorkerApi): void {
   teardown = () => {
     clearInterval(pruneTimer)
     clearTimeout(logTimer)
+    clearTimeout(botTimer)
     watcher?.close()
+    botWatcher?.close()
     subscription.dispose()
   }
 }
