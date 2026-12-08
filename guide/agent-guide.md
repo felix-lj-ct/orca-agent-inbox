@@ -91,7 +91,8 @@ without a record needs a `point add` (snippet D).
 
 A record whose id starts with `builtin.` is a recommended point that the plugin wires itself: it has no call in
 the workflow, and the person adds and removes it in the panel, under **Recommended points** and **Wired
-points**. `builtin.ask-question` sends every question an agent asks with Claude Code's AskUserQuestion tool.
+points**. `builtin.ask-question` sends every question an agent asks with Claude Code's AskUserQuestion tool;
+`builtin.bot-needs-you` shows Orca bot `Needs you` items under **Waiting on you**.
 `RECOMMENDED.md` in the plugin's repository lists them, and the points other people wire.
 
 Then ask the person only for the gaps: the stages from start to done, who or what runs each one (the person,

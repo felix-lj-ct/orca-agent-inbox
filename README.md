@@ -4,10 +4,11 @@ English | [简体中文](README.zh-CN.md)
 
 ![Agent Inbox: what waits on you, the messages and the wired points, in Orca's right sidebar](images/cover.png)
 
-An [Orca](https://onorca.dev) plugin: one sidebar panel for what your agents and scripts need from you.
+An [Orca](https://onorca.dev) plugin: one sidebar panel for what your agents, Orca bots and scripts need from you.
 
-- **Waiting on you**: workspaces an agent parked on the board for your decision or approval, with the reason.
-  **Go to agent** jumps to the terminal that asked; **Mark handled** moves the workspace back.
+- **Waiting on you**: workspaces an agent parked on the board for your decision or approval, with the reason,
+  and Orca bot `Needs you` items grouped by bot. **Go to agent** jumps to the terminal that asked; **Mark
+  handled** moves the workspace back; **Go to bot chat** opens and focuses that bot's chat.
 - **Messages**: what you should know (a long job failed, a credential expired), kept 7 days by default, at most
   30. Messages and reasons are Markdown: a first line that says it all, then lists, `code`, tables or links when
   they help. A message says which **Wired point** sent it when its call names one (`notify --point <id>`);
@@ -18,7 +19,7 @@ An [Orca](https://onorca.dev) plugin: one sidebar panel for what your agents and
   that exist today and adds each `notify` call's `--point`, which labels its messages. A search box filters the
   list by point.
 - **Recommended points**: points Agent Inbox wires itself, added with one press, such as the questions your
-  agents ask with AskUserQuestion. See [Recommended points](#recommended-points).
+  agents ask with AskUserQuestion and Orca bot `Needs you` items. See [Recommended points](#recommended-points).
 
 Agents and scripts send with one CLI, `agent-inbox`.
 
@@ -221,8 +222,9 @@ points**. Off, the section goes; a recommended point you added keeps working and
 ## Permissions
 
 The plugin runs as a `trusted-worker`, a Node.js process with your user's access. It runs the `orca` CLI to read
-and move the board and to start your agent, reads which agent is your default from Orca's profile state, and
-writes `~/.config/agent-inbox/` and the log. Orca runs its hook before and after each tool call of the agents in
+and move the board, open bot chats and start your agent, reads which agent is your default from Orca's profile
+state, reads Orca's local `bot-items.sqlite` read-only while the bot `Needs you` point is recorded, and writes
+`~/.config/agent-inbox/` and the log. Orca runs its hook before and after each tool call of the agents in
 its terminals: the plugin lets every call go on at once, and acts only on AskUserQuestion, while that
 [recommended point](#recommended-points) is recorded. On Windows it also runs `wsl.exe` to
 list the running WSL distros and link `~/.config/agent-inbox` in those with a workspace in Orca. Its only network request is **Star on GitHub**, made through your

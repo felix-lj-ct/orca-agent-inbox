@@ -4,12 +4,12 @@
 
 ![Orca 右侧栏中的 Agent Inbox 面板，展示等你处理的事项、消息和接入点](images/cover.png)
 
-Agent Inbox 是一个 [Orca](https://onorca.dev) 插件。你的 agent 和脚本可以把需要你处理的事项和需要你知道的消息发到同一个侧栏面板。
+Agent Inbox 是一个 [Orca](https://onorca.dev) 插件。你的 agent、Orca Bot 和脚本需要你处理的事项，以及需要你知道的消息，都会集中到同一个侧栏面板。
 
-- **等你处理**：列出 agent 放到看板上等待你决定或批准的工作区，并显示原因。点 **去处理** 跳到提出请求的终端；点 **标记已处理** 把工作区移回 `in-progress` 列。
+- **等你处理**：列出 agent 放到看板上等待你决定或批准的工作区（附原因），以及按 Bot 分组的 Orca Bot `Needs you` 待办。点 **去处理** 跳到提出请求的终端，点 **标记已处理** 把工作区移回 `in-progress` 列；Bot 待办点 **打开 Bot 对话** 可直接打开并聚焦对应对话。
 - **消息**：接收长任务失败、凭证过期等需要你知道的消息。默认保留 7 天，最多 30 天。消息和处理原因都支持 Markdown：首行写结论，需要时再附上列表、`代码`、表格或链接。用 `notify --point <id>` 发送的消息会标明来源接入点，可以在列表上方按接入点 ID 搜索。
 - **接入点**：记录工作流中哪些地方会向面板发送消息或请求，每个接入点都有自己的 ID。点 **新增**、**对齐**、**修改** 或 **移除** 后，agent 会在你确认后执行变更；点 **修改** 时，agent 会先问你要怎么改。建议每两周左右对齐一次，或在发现登记过期时对齐，让登记与实际调用一致，并为各处 `notify` 调用补上 `--point`。列表上方可以搜索接入点。
-- **推荐接入点**：由 Agent Inbox 自行接入，点一下就能启用，例如接收 agent 通过 AskUserQuestion 提出的问题。详见[推荐接入点](#推荐接入点)。
+- **推荐接入点**：由 Agent Inbox 自行接入，点一下就能启用，例如接收 agent 通过 AskUserQuestion 提出的问题，以及 Orca Bot 的 `Needs you` 待办。详见[推荐接入点](#推荐接入点)。
 
 Agent 和脚本都通过同一个 CLI `agent-inbox` 发送消息和请求。
 
@@ -81,6 +81,7 @@ Agent 知道收件箱的存在后，会自行判断哪些事需要你决定、�
 「推荐接入点」位于「接入点」下方，列出 Agent Inbox 能自行接入的项目。点 **接入** 后立即生效，并登记在「接入点」中；在那里点 **移除** 即可停用。整个过程不会启动 agent，也不会修改工作流文件。
 
 - **agent 提问时等你处理**（`builtin.ask-question`）：agent 通过 AskUserQuestion（Claude Code 提供此工具）向你提问时，工作区和第一条问题会出现在「等你处理」。回答或关闭问题后，该事项会自动消失。工作标识优先使用分支名中的工单 ID，其次是目录名中的工单 ID；没有工单 ID 时使用目录名。Orca 暂不支持在 SSH 主机或 WSL 中挂接 agent 的工具调用。如果你原先为 AskUserQuestion 自行配置了 hook，启用这个接入点后请移除旧 hook，避免每个问题被发送两次。
+- **Orca Bot 的 Needs you 待办**（`builtin.bot-needs-you`）：当 Orca Bot 有处于 `Needs you`（且未延后）状态的待办时，会按 Bot 分组并带着提问内容出现在「等你处理」，点 **打开 Bot 对话** 可打开并聚焦对应对话。在 Orca 中回复、延后或关闭后，该事项会自动消失。
 
 点击面板中的链接可以进入 [GitHub 讨论区的 Recommended points 分类](https://github.com/felix-lj-ct/orca-agent-inbox/discussions/categories/recommended-points)。想分享你的接入方式，可以在那里发帖。每个版本会从中选一些接入点收录到 [`RECOMMENDED.md`](RECOMMENDED.md) 和面板；面板只显示随版本附带的内容，不会从网络读取。可以在设置中关闭 **Show recommended points** 来隐藏该区块。
 
@@ -156,7 +157,7 @@ deploy-watch: 120
 
 ## 权限
 
-插件以 `trusted-worker` 模式运行，即使用你的用户权限启动 Node.js 进程。它调用 `orca` CLI 读取看板、移动工作区和启动 agent，从 Orca 的配置状态中读取默认 agent，并写入 `~/.config/agent-inbox/` 和日志文件。
+插件以 `trusted-worker` 模式运行，即使用你的用户权限启动 Node.js 进程。它调用 `orca` CLI 读取看板、移动工作区、打开 Bot 对话和启动 agent，从 Orca 的配置状态中读取默认 agent，在启用 Bot `Needs you` 推荐接入点时只读读取 Orca 本地 `bot-items.sqlite`，并写入 `~/.config/agent-inbox/` 和日志文件。
 
 Orca 会在其终端中的 agent 每次调用工具前后运行插件的 hook。插件会立即放行所有工具调用，且只在相应的[推荐接入点](#推荐接入点)已启用时处理 AskUserQuestion。在 Windows 上，它还会调用 `wsl.exe` 列出正在运行的 WSL 发行版，并在 Orca 中有工作区的发行版里创建 `~/.config/agent-inbox` 链接。插件只在你点 **在 GitHub 点 Star** 时，通过本机的 `gh` CLI 发起网络请求。
 

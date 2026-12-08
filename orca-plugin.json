@@ -4,7 +4,7 @@
   "id": "agent-inbox",
   "name": "Agent Inbox",
   "version": "0.4.0",
-  "description": "What your agents and scripts wait on you for, in one sidebar panel: workspaces they parked on the board with the reason, and the messages they sent. They call one CLI at the points of your workflow that need you.",
+  "description": "What your agents, Orca bots and scripts wait on you for, in one sidebar panel: workspaces parked on the board with the reason, bot Needs you items, and the messages they sent. Call one CLI at the points of your workflow that need you.",
   "license": "MIT",
   "author": {
     "name": "Felix Li",
